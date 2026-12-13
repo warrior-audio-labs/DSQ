@@ -1,10 +1,6 @@
 # DSQ
 
-<!-- OWNER DESCRIPTION TEXT GOES HERE: the module owner will type/paste the
-     description of what this module is. The agent replaces this comment block
-     with that verbatim text. Everything below is written by the agent. -->
-
-_Placeholder — module description to be supplied by the owner._
+This is DSQ, a plugin for VCV rack. A generative drum sequencer with a simple name. I wanted a generative drum sequencer that would give me interesting drum patterns over a four-bar range. It took me a while to get the design of this one nailed down, but this DSQ is the final result of that design. It is vibe coded with AI, open code specifically. I am not a software developer and I do not claim to be. If you are a user, feel free to enjoy the plugin and if you are a developer and feel that you can improve the project meaningfully, then feel free to submit your contributions for review.
 
 A RackAccess-friendly generative drum sequencer for VCV Rack. DSQ generates
 stored drum patterns of up to 64 steps (four bars of sixteenths) with length,
