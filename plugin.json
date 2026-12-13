@@ -1,0 +1,26 @@
+{
+  "slug": "DSQ",
+  "name": "DSQ",
+  "version": "2.0.0",
+  "license": "GPL-3.0-or-later",
+  "brand": "Warrior Audio Labs",
+  "author": "Warrior Audio Labs",
+  "authorEmail": "",
+  "authorUrl": "https://github.com/warrior-audio-labs",
+  "pluginUrl": "https://github.com/warrior-audio-labs/DSQ",
+  "manualUrl": "https://github.com/warrior-audio-labs/DSQ",
+  "sourceUrl": "https://github.com/warrior-audio-labs/DSQ",
+  "donateUrl": "",
+  "changelogUrl": "",
+  "modules": [
+    {
+      "slug": "DSQ",
+      "name": "DSQ",
+      "description": "Rack Access-friendly generative drum sequencer.",
+      "tags": [
+        "Sequencer",
+        "Drum"
+      ]
+    }
+  ]
+}
