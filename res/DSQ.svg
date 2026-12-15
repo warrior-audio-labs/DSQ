@@ -9,6 +9,7 @@
 <text x="82" y="13" font-family="Arial, sans-serif" font-size="2.0" fill="#ccc" text-anchor="middle">LEN</text>
 <text x="100" y="13" font-family="Arial, sans-serif" font-size="2.0" fill="#ccc" text-anchor="middle">DENS</text>
 <text x="118" y="13" font-family="Arial, sans-serif" font-size="2.0" fill="#ccc" text-anchor="middle">SWING</text>
+<text x="136" y="13" font-family="Arial, sans-serif" font-size="2.0" fill="#ccc" text-anchor="middle">HIT DENS</text>
 <text x="10" y="31" font-family="Arial, sans-serif" font-size="2.0" fill="#ccc" text-anchor="middle">GEN</text>
 <text x="28" y="31" font-family="Arial, sans-serif" font-size="2.0" fill="#ccc" text-anchor="middle">MUT</text>
 <text x="46" y="31" font-family="Arial, sans-serif" font-size="2.0" fill="#ccc" text-anchor="middle">CLR</text>

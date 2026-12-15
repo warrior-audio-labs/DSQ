@@ -72,6 +72,8 @@ struct DSQ : Module {
 		TRANSFORM_SEC1_PARAM,
 		TRANSFORM_SEC2_PARAM,
 		TRANSFORM_SEC3_PARAM,
+		// Hit Density (appended 2026-12-15 amendment, id at end only)
+		HIT_DENSITY_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -141,6 +143,7 @@ struct DSQ : Module {
 	dsp::PulseGenerator eocPulse;
 	dsp::PulseGenerator stepPulse;
 	std::mt19937 rng{std::random_device{}()};
+	uint32_t patternEpoch = 1; // bumped whenever stored pattern changes (Hit Density hash stability)
 
 	// ---- Transform System ----
 	enum TfKind { TF_RECOMBINE = 0, TF_CHOP, TF_CONNECT, TF_SPAN, TF_WARP, TF_QUANTIZE, TF_ORNAMENT, TF_KIND_LEN };
@@ -174,6 +177,16 @@ struct DSQ : Module {
 	};
 
 	float rnd01() { return std::uniform_real_distribution<float>(0.f, 1.f)(rng); }
+	// Stable deterministic hash in [0,1) for Hit Density thinning/ghosts.
+	float hitHash(int side, int track, int idx, int salt) {
+		uint32_t h = patternEpoch * 2654435761u;
+		h ^= (uint32_t)(side + 1) * 40503u;
+		h ^= (uint32_t)(track + 1) * 0x9E3779B1u;
+		h ^= (uint32_t)(idx + 1) * 0x85EBCA6Bu;
+		h ^= (uint32_t)(salt + 1) * 0x27D4EB2Fu;
+		h ^= h >> 16; h *= 0x7FEB352Du; h ^= h >> 15; h *= 0x846CA68Bu; h ^= h >> 16;
+		return (float)(h >> 8) / 16777216.f;
+	}
 	bool lockedNow() { return params[PATTERN_LOCK_PARAM].getValue() > 0.5f; }
 	int tfIndex() { return clamp((int) std::round(params[TRANSFORM_PARAM].getValue()), 0, TF_KIND_LEN - 1); }
 	float tfAmount() { return clamp(params[TRANSFORM_AMOUNT_PARAM].getValue(), 0.f, 1.f); }
@@ -246,6 +259,7 @@ struct DSQ : Module {
 	}
 	void undoTransform() {
 		if (!hasTfUndo || lockedNow()) return;
+		patternEpoch++;
 		tracks = tfUndoTracks;
 		hasTfUndo = false;
 	}
@@ -276,6 +290,7 @@ struct DSQ : Module {
 	void applyTransform() {
 		if (lockedNow()) return;
 		saveTfUndo();
+		patternEpoch++;
 		int len = clampLength();
 		int tf = tfIndex();
 		float amount = tfAmount();
@@ -457,6 +472,8 @@ struct DSQ : Module {
 		configSwitch(DEVELOPMENT_PARAM, 0.f, 4.f, 0.f, "Development", {"Off", "Evolve Every Bar", "Evolve Every 4 Bars", "Build", "Fill Every 4th Bar"});
 		configParam(AB_CHANCE_PARAM, 0.f, 100.f, 0.f, "A/B Chance", "%");
 		paramQuantities[AB_CHANCE_PARAM]->snapEnabled = true;
+		configParam(HIT_DENSITY_PARAM, 0.f, 200.f, 100.f, "Hit Density", "%");
+		paramQuantities[HIT_DENSITY_PARAM]->snapEnabled = true;
 		configSwitch(TRANSFORM_PARAM, 0.f, 6.f, 0.f, "Transform", {"Recombine", "Chop", "Connect", "Span", "Time Warp", "Quantize", "Ornament"});
 		configParam(TRANSFORM_AMOUNT_PARAM, 0.f, 1.f, 1.f, "Transform Amount", " %", 0.f, 100.f);
 		configSwitch(TRANSFORM_AUTO_APPLY_PARAM, 0.f, 1.f, 0.f, "Transform Auto-Apply", {"Off", "On"});
@@ -538,6 +555,7 @@ struct DSQ : Module {
 	}
 
 	void generatePattern() {
+		patternEpoch++;
 		int len = clampLength();
 		float dens = densityValue() / 100.f;
 		int fills = clamp((int)std::round(params[FILLS_PARAM].getValue()), 0, 64);
@@ -574,6 +592,7 @@ struct DSQ : Module {
 	}
 
 	void mutatePattern() {
+		patternEpoch++;
 		int len = clampLength();
 		float dens = densityValue() / 100.f;
 		std::uniform_real_distribution<float> uni(0.f, 1.f);
@@ -589,6 +608,7 @@ struct DSQ : Module {
 	}
 
 	void clearPattern() {
+		patternEpoch++;
 		for (auto& t : tracks) for (auto& s : t.steps) s = Step();
 		shiftBarCounter = 0;
 	}
@@ -726,7 +746,15 @@ struct DSQ : Module {
 				}
 				const Step& s = srcTracks[t].steps[idx];
 				float chance = clamp(params[CHANCE_PARAM].getValue(), 0.f, 100.f) / 100.f;
-				bool fire = enabledTrack && gate && (uni(rng) < s.probability) && (uni(rng) < chance);
+				// Hit Density (live, deterministic, non-destructive):
+				// <100% thins stored hits by stable hash; >100% adds ghost
+				// hits on empty steps by a second stable hash.
+				float hitDensity = clamp(params[HIT_DENSITY_PARAM].getValue(), 0.f, 200.f) / 100.f;
+				int hdSide = usePatternB ? 1 : 0;
+				bool hdPass = gate
+					? (hitDensity >= 1.f || hitHash(hdSide, t, idx, 1) < hitDensity)
+					: (hitDensity > 1.f && hitHash(hdSide, t, idx, 2) < hitDensity - 1.f);
+				bool fire = enabledTrack && hdPass && (uni(rng) < s.probability) && (uni(rng) < chance);
 				float gateFrac = s.gateLengthOverride >= 0.f ? clamp(s.gateLengthOverride, 0.02f, 1.f) : 0.2f;
 				int tSamples = std::max(1, (int) std::round(stepSeconds * gateFrac * args.sampleRate));
 				if (fire && s.chopParts > 1) {
@@ -876,6 +904,7 @@ struct DSQ : Module {
 	}
 
 	void dataFromJson(json_t* rootJ) override {
+		patternEpoch++;
 		if (!rootJ) return;
 		json_t* pi = json_object_get(rootJ, "playIndex");
 		if (pi) playIndex = clamp((int)json_integer_value(pi), 0, MAX_STEPS - 1);
@@ -951,6 +980,7 @@ struct DSQWidget : ModuleWidget {
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x5, 18)), module, DSQ::LENGTH_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x6, 18)), module, DSQ::DENSITY_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x7, 18)), module, DSQ::SWING_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x8, 18)), module, DSQ::HIT_DENSITY_PARAM));
 
 		// Actions / lock / generation row
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(x1, 36)), module, DSQ::GENERATE_PARAM));
